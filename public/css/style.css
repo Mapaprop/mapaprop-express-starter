@@ -139,11 +139,73 @@ textarea { min-height: 120px; resize: vertical; }
 /* ---------- property detail ---------- */
 .detail { display: grid; grid-template-columns: 1fr 360px; gap: 32px; align-items: start; }
 @media (max-width: 980px) { .detail { grid-template-columns: 1fr; } }
+/* `.gallery__main` survives for the no-photos placeholder; the thumbnail strip was replaced by
+   the hero + viewer below. */
 .gallery__main { aspect-ratio: 16 / 10; border-radius: var(--radius); overflow: hidden; background: var(--surface-alt); }
 .gallery__main img { width: 100%; height: 100%; object-fit: cover; }
-.gallery__thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; }
-.gallery__thumbs img { width: 92px; height: 68px; object-fit: cover; border-radius: 8px; cursor: pointer; opacity: .65; border: 2px solid transparent; }
-.gallery__thumbs img.is-active, .gallery__thumbs img:hover { opacity: 1; border-color: var(--accent-ink); }
+
+/* ---------- gallery hero ---------- */
+/* Height follows the viewport instead of being fixed: with a fixed height the hero gets more
+   panoramic the wider the screen, and the first photo keeps shrinking inside it. */
+.gal__hero { position: relative; display: grid; grid-template-columns: 70% 1fr; gap: 8px; height: clamp(320px, 30vw, 620px); border-radius: var(--radius); overflow: hidden; cursor: pointer; }
+.gal__main { position: relative; overflow: hidden; background: var(--surface-alt); }
+/* The first photo is shown WHOLE over a blurred copy of itself: nothing is cropped, and the
+   leftover room is not a dead grey band. Same file, so it costs no extra request. */
+.gal__blur { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(26px) saturate(1.15) brightness(.78); transform: scale(1.18); }
+.gal__first { position: relative; width: 100%; height: 100%; object-fit: contain; }
+.gal__side { display: grid; grid-template-rows: 1fr 1fr; gap: 8px; min-height: 0; }
+.gal__cell, .gal__video { position: relative; overflow: hidden; background: var(--surface-alt); border: 0; padding: 0; }
+.gal__cell img, .gal__video img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gal__video { cursor: pointer; }
+.gal__video img { filter: brightness(.55); }
+.gal__videoFace { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #fff; pointer-events: none; }
+.gal__play { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 999px; background: rgba(255, 255, 255, .92); color: #16202b; padding-left: 4px; transition: transform .25s; }
+.gal__video:hover .gal__play { transform: scale(1.07); }
+.gal__videoLabel { font-size: .9rem; font-weight: 600; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
+.gal__more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .45); color: #fff; font-size: 1.6rem; font-weight: 700; }
+.gal__all { position: absolute; right: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, .92); color: var(--ink); border-radius: 999px; padding: .35rem .8rem; font-size: .85rem; font-weight: 600; box-shadow: var(--shadow); }
+@media (max-width: 760px) {
+  .gal__hero { grid-template-columns: 1fr; height: clamp(240px, 58vw, 380px); }
+  .gal__side { display: none; }
+}
+
+/* ---------- gallery viewer ---------- */
+/* Above the sticky header (40) and the floating WhatsApp button (50). */
+.galm { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: var(--surface); }
+.galm[hidden], .galm__panel[hidden], .galz[hidden] { display: none; }
+.galm__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 14px 20px 0; }
+.galm__title { margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.galm__icon { display: grid; place-items: center; background: none; border: 0; padding: 6px; border-radius: 8px; color: var(--ink-soft); cursor: pointer; }
+.galm__icon:hover { background: var(--surface-alt); color: var(--ink); }
+.galm__tabs { display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+.galm__tab { display: inline-flex; align-items: center; gap: 8px; padding: 12px 16px; background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: .9rem; font-weight: 600; color: var(--ink-soft); cursor: pointer; }
+.galm__tab.is-on { border-bottom-color: var(--accent-ink); color: var(--accent-ink); }
+.galm__tabText { white-space: nowrap; }
+.galm__tabText i { font-style: normal; font-weight: 500; color: var(--ink-soft); }
+/* RED, and this is the one place the kit steps outside the account's palette: it is not part of
+   the brand, it is a notification, and the whole point is that it does not blend in. */
+.galm__dot { position: relative; flex: none; width: 12px; height: 12px; border-radius: 999px; background: #ef4444; box-shadow: 0 0 0 2px var(--surface); }
+.galm__dot::after { content: ""; position: absolute; inset: 0; border-radius: 999px; background: #ef4444; animation: galPing 1.4s cubic-bezier(0, 0, .2, 1) infinite; }
+@keyframes galPing { 0% { transform: scale(1); opacity: .65; } 70%, 100% { transform: scale(2.2); opacity: 0; } }
+/* The cue still shows, it just stops moving. */
+@media (prefers-reduced-motion: reduce) { .galm__dot::after { animation: none; } }
+.galm__panel { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 12px; padding: 12px; overflow-y: auto; background: var(--surface-alt); }
+.galm__panel--video { display: block; padding: 0; background: #000; }
+.galm__shot { width: calc(50% - 6px); overflow: hidden; border: 0; padding: 0; background: none; border-radius: 8px; cursor: zoom-in; }
+.galm__shot.is-wide { width: 100%; }
+.galm__shot img { display: block; width: 100%; height: auto; transition: filter .2s; }
+.galm__shot:hover img { filter: brightness(.94); }
+.galm__player { max-width: 1000px; margin: 0 auto; }
+.galm__player iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.galm__caption { margin: 0; padding: 10px; text-align: center; font-size: .85rem; color: rgba(255, 255, 255, .8); }
+.galz { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .95); }
+.galz img { max-height: 90vh; max-width: 92vw; object-fit: contain; }
+.galz__close { position: absolute; top: 16px; right: 16px; color: rgba(255, 255, 255, .85); }
+.galz__nav { position: absolute; color: rgba(255, 255, 255, .7); }
+.galz__nav--prev { left: 12px; }
+.galz__nav--next { right: 12px; }
+.galz__close:hover, .galz__nav:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+.galz__cap { position: absolute; left: 0; right: 0; bottom: 16px; margin: 0; padding: 0 24px; text-align: center; font-size: .85rem; color: rgba(255, 255, 255, .8); }
 .price-box { background: var(--surface-alt); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
 .price-box__price { font-size: 1.6rem; font-weight: 700; color: var(--accent-ink); margin: 0; }
 .price-box__extra { font-size: .85rem; color: var(--ink-soft); margin: .2rem 0 0; }
@@ -161,8 +223,6 @@ textarea { min-height: 120px; resize: vertical; }
 .form__row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 560px) { .form__row, .filters__row { grid-template-columns: 1fr; } }
 .map { aspect-ratio: 16 / 9; border: 0; border-radius: var(--radius); width: 100%; }
-.videos { display: grid; gap: 14px; }
-.videos iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: var(--radius); }
 
 /* ---------- call to action ---------- */
 .cta { background: var(--primary); color: var(--primary-text); border-radius: var(--radius); padding: 32px; text-align: center; }

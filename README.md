@@ -400,7 +400,8 @@ Si traducís a un idioma nuevo: agregá su mapa en `i18n.js` con **las mismas cl
 │   │                      llamados a la acción
 │   ├── destacados/index.html       la vidriera que armaste en Mapaprop, en SU orden
 │   ├── propiedades/index.html      listado con filtros y paginado
-│   ├── propiedad/index.html        ficha: galería, planos, videos, mapa y consulta
+│   ├── propiedad/index.html        ficha: galería (visor a pantalla completa, con
+│   │                      el video en su solapa), planos, mapa y consulta
 │   ├── emprendimientos/index.html
 │   ├── blog/index.html             las notas de tu blog de Mapaprop
 │   ├── post/index.html             una nota

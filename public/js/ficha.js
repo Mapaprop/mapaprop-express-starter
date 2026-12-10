@@ -41,25 +41,235 @@ function facts(property) {
     .join('')}</ul>`;
 }
 
+// ---------------------------------------------------------------------------------------------
+// GALLERY: a hero that opens a full-screen viewer with two tabs, Photos and Video.
+//
+// WHY A VIEWER AND NOT A STRIP OF THUMBNAILS: somebody who clicks into a property came to LOOK at
+// it. A 92px thumbnail is the opposite of that. The hero gives the first photo the room it needs
+// and everything else lives one click away.
+//
+// WHY VIDEO IS A TAB AND NOT A SECTION AT THE BOTTOM: it used to be its own block under the map,
+// where nobody scrolled to. Photos and video are two different walkthroughs of the same property,
+// so they are two tabs of the same viewer -- and the tab carries a pulsing dot, because a word
+// next to "Photos (40)" is not something anyone notices.
+//
+// It is written by hand, with no dependency: the kit has no build step, and a lightbox library
+// would be the first thing a fork has to keep up to date.
+// ---------------------------------------------------------------------------------------------
+
+// Inline icons (tabler). Inline because there is no icon font and no sprite to fetch.
+const ICON = {
+  photos: '<path d="M15 8h.01"/><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z"/><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5"/><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3"/>',
+  video: '<path d="M15 10l4.553 -2.276a1 1 0 0 1 1.447 .894v6.764a1 1 0 0 1 -1.447 .894l-4.553 -2.276v-4z"/><path d="M3 6m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z"/>',
+  close: '<path d="M18 6l-12 12"/><path d="M6 6l12 12"/>',
+  prev: '<path d="M15 6l-6 6l6 6"/>',
+  next: '<path d="M9 6l6 6l-6 6"/>',
+};
+
+function icon(name, size = 18) {
+  return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
+}
+
+// Photos and floor plans share the viewer -- a plan IS something the visitor wants to see -- but
+// `photos()` keeps the plans out of the first slots, so the hero never opens on a floor plan.
+function galleryMedia(property) {
+  const pics = [...photos(property), ...blueprints(property)];
+  const clips = (property.videos || [])
+    .map((v) => ({ src: videoEmbed(v.source), desc: String(v.description || '') }))
+    .filter((v) => v.src);
+  return { pics, clips };
+}
+
+function heroCell(image, alt) {
+  return `<img src="${escapeHtml(safeUrl(image.image))}" alt="${escapeHtml(alt)}" loading="lazy">`;
+}
+
 function gallery(property) {
-  const pics = photos(property);
+  const { pics, clips } = galleryMedia(property);
   const plans = blueprints(property);
-  const all = [...pics, ...plans];
-  if (!all.length) return `<div class="gallery__main"><div class="card__media--empty">${escapeHtml(t('card.noPhotos'))}</div></div>`;
+  if (!pics.length) return `<div class="gallery__main"><div class="card__media--empty">${escapeHtml(t('card.noPhotos'))}</div></div>`;
+
+  const alt = property.title || t('card.property');
+  const openLabel = t('gallery.open', { n: pics.length }) + (clips.length ? ` ${t('gallery.plusVideo')}` : '');
+
+  // The first photo is shown WHOLE (`object-fit: contain`) over a blurred copy of itself. With
+  // `cover` the hero crops more the wider the screen gets, and on a big monitor that threw away
+  // most of the photo the visitor came to see.
+  const main = `
+    <div class="gal__main">
+      <img class="gal__blur" src="${escapeHtml(safeUrl(pics[0].image))}" alt="" aria-hidden="true">
+      <img class="gal__first" src="${escapeHtml(safeUrl(pics[0].image))}" alt="${escapeHtml(alt)}">
+    </div>`;
+
+  // Right column, desktop only: the video on top -- where it gets noticed and where one click
+  // lands straight on it -- and the next photo underneath carrying the "+N" counter.
+  const videoSlot = clips.length
+    ? `<button type="button" class="gal__video" data-gal-open="video" aria-label="${escapeHtml(t('gallery.watchVideoAria'))}">
+         ${heroCell(pics[1] || pics[0], alt)}
+         <span class="gal__videoFace">
+           <span class="gal__play"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13 -8z"/></svg></span>
+           <span class="gal__videoLabel">${escapeHtml(t('gallery.watchVideo'))}</span>
+         </span>
+       </button>`
+    : (pics[1] ? `<div class="gal__cell">${heroCell(pics[1], alt)}</div>` : '<div class="gal__cell"></div>');
+
+  const lastSlot = pics[2]
+    ? `<div class="gal__cell">${heroCell(pics[2], alt)}
+         ${pics.length > 3 ? `<span class="gal__more">${escapeHtml(t('gallery.more', { n: pics.length - 3 }))}</span>` : ''}
+       </div>`
+    : '<div class="gal__cell"></div>';
 
   return `
     <div class="gallery">
-      <div class="gallery__main">
-        <img id="gallery-main" src="${escapeHtml(safeUrl(all[0].image))}" alt="${escapeHtml(property.title || t('card.property'))}">
+      <div class="gal__hero" data-gal-open="photos" role="button" tabindex="0"
+           aria-label="${escapeHtml(openLabel)}">
+        ${main}
+        ${pics.length > 1 ? `<div class="gal__side">${videoSlot}${lastSlot}</div>` : ''}
+        <span class="gal__all">${icon('photos', 16)}${escapeHtml(openLabel)}</span>
       </div>
-      ${all.length > 1
-        ? `<div class="gallery__thumbs">${all
-            .map((img, index) => `<img data-full="${escapeHtml(safeUrl(img.image))}" src="${escapeHtml(safeUrl(img.thumbnail || img.image))}"
-                 class="${index === 0 ? 'is-active' : ''}" alt="${escapeHtml(t('detail.photoAlt', { n: index + 1 }))}" loading="lazy">`)
-            .join('')}</div>`
-        : ''}
       ${plans.length ? `<p class="form__hint">${escapeHtml(t('detail.blueprints', { n: plans.length }))}</p>` : ''}
+    </div>
+    ${galleryViewer(property, pics, clips, alt)}`;
+}
+
+function galleryViewer(property, pics, clips, alt) {
+  const tabs = `
+    <button type="button" class="galm__tab is-on" data-gal-tab="photos">
+      ${icon('photos')}<span class="galm__tabText">${escapeHtml(t('gallery.tabPhotos'))} <i>(${pics.length})</i></span>
+    </button>
+    ${clips.length
+      ? `<button type="button" class="galm__tab" data-gal-tab="video">
+           ${icon('video')}<span class="galm__tabText">${escapeHtml(t('gallery.tabVideo'))} <i>(${clips.length})</i></span>
+           <span class="galm__dot" title="${escapeHtml(t('gallery.hasVideo'))}"></span>
+         </button>`
+      : ''}`;
+
+  // The photo grid runs 1 full width then 2 halves, repeating. It is a FIXED rhythm and not one
+  // derived from `orientation`: that field comes back as "vertical" for almost everything, so
+  // trusting it produced a wall of pairs.
+  const grid = pics.map((img, index) => `
+    <button type="button" class="galm__shot ${index % 3 === 0 ? 'is-wide' : ''}" data-gal-zoom="${index}"
+            aria-label="${escapeHtml(t('gallery.zoom', { n: index + 1 }))}">
+      <img src="${escapeHtml(safeUrl(img.image))}" loading="lazy"
+           alt="${escapeHtml(img.description || t('detail.photoAlt', { n: index + 1 }))}">
+    </button>`).join('');
+
+  // `data-src`, not `src`: a Matterport tour is heavy and would load with the page even though the
+  // viewer is closed. The real src is set the first time the Video tab is opened.
+  const players = clips.map((clip) => `
+    <div class="galm__player">
+      <iframe data-src="${escapeHtml(safeUrl(clip.src))}" title="${escapeHtml(t('detail.videoTitle'))}" loading="lazy"
+        allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        allowfullscreen></iframe>
+      ${clip.desc ? `<p class="galm__caption">${escapeHtml(clip.desc)}</p>` : ''}
+    </div>`).join('');
+
+  return `
+    <div class="galm" id="gal-modal" hidden>
+      <div class="galm__head">
+        <p class="galm__title">${escapeHtml(alt)}</p>
+        <button type="button" class="galm__icon" data-gal-close aria-label="${escapeHtml(t('gallery.close'))}">${icon('close', 24)}</button>
+      </div>
+      <div class="galm__tabs">${tabs}</div>
+      <div class="galm__panel" data-gal-panel="photos">${grid}</div>
+      ${clips.length ? `<div class="galm__panel galm__panel--video" data-gal-panel="video" hidden>${players}</div>` : ''}
+    </div>
+    <div class="galz" id="gal-zoom" hidden>
+      <button type="button" class="galm__icon galz__close" data-gal-zoom-close aria-label="${escapeHtml(t('gallery.close'))}">${icon('close', 28)}</button>
+      ${pics.length > 1 ? `<button type="button" class="galm__icon galz__nav galz__nav--prev" data-gal-step="-1" aria-label="${escapeHtml(t('gallery.prev'))}">${icon('prev', 36)}</button>` : ''}
+      ${pics.length > 1 ? `<button type="button" class="galm__icon galz__nav galz__nav--next" data-gal-step="1" aria-label="${escapeHtml(t('gallery.next'))}">${icon('next', 36)}</button>` : ''}
+      <img id="gal-zoom-img" src="" alt="">
+      <p class="galz__cap" id="gal-zoom-cap"></p>
     </div>`;
+}
+
+// Wiring lives apart from the markup so the markup stays a template and nothing else. Everything
+// is delegated from the detail root, so re-rendering the sheet never leaves a dead listener.
+function wireGallery(property) {
+  const { pics, clips } = galleryMedia(property);
+  if (!pics.length) return;
+
+  const modal = document.getElementById('gal-modal');
+  const zoom = document.getElementById('gal-zoom');
+  const zoomImg = document.getElementById('gal-zoom-img');
+  const zoomCap = document.getElementById('gal-zoom-cap');
+  let current = 0;
+
+  const lockScroll = (on) => { document.body.style.overflow = on ? 'hidden' : ''; };
+
+  function showTab(which) {
+    modal.querySelectorAll('[data-gal-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.galPanel !== which;
+    });
+    modal.querySelectorAll('[data-gal-tab]').forEach((tab) => {
+      tab.classList.toggle('is-on', tab.dataset.galTab === which);
+    });
+    if (which !== 'video') return;
+    // The dot is a cue, not a state: once the tab has been opened it has done its job.
+    modal.querySelector('.galm__dot')?.remove();
+    // Arm the players on first view (see `data-src` above).
+    modal.querySelectorAll('.galm__player iframe[data-src]').forEach((frame) => {
+      // Round trip through the DOM: the value was escaped when the attribute was written and comes
+      // back RAW from `dataset`, so it is validated again here. An <iframe src> frames arbitrary
+      // content with the agency's site around it, which is the material of a phishing page.
+      frame.src = safeUrl(frame.dataset.src);
+      frame.removeAttribute('data-src');
+    });
+  }
+
+  function openModal(which) {
+    modal.hidden = false;
+    lockScroll(true);
+    showTab(clips.length && which === 'video' ? 'video' : 'photos');
+  }
+
+  function closeModal() {
+    modal.hidden = true;
+    lockScroll(false);
+  }
+
+  function openZoom(index) {
+    current = ((index % pics.length) + pics.length) % pics.length;
+    const shot = pics[current];
+    zoomImg.src = safeUrl(shot.image);
+    zoomImg.alt = shot.description || t('detail.photoAlt', { n: current + 1 });
+    zoomCap.textContent = shot.description || '';
+    zoom.hidden = false;
+  }
+
+  root.addEventListener('click', (event) => {
+    const open = event.target.closest('[data-gal-open]');
+    if (open) { openModal(open.dataset.galOpen); return; }
+    const tab = event.target.closest('[data-gal-tab]');
+    if (tab) { showTab(tab.dataset.galTab); return; }
+    const shot = event.target.closest('[data-gal-zoom]');
+    if (shot) { openZoom(Number(shot.dataset.galZoom)); return; }
+    const step = event.target.closest('[data-gal-step]');
+    if (step) { openZoom(current + Number(step.dataset.galStep)); return; }
+    if (event.target.closest('[data-gal-zoom-close]')) { zoom.hidden = true; return; }
+    if (event.target.closest('[data-gal-close]')) closeModal();
+  });
+
+  // The hero is a div so the photos inside it stay plain images; it still has to answer the
+  // keyboard, which is what `role="button"` promised.
+  root.addEventListener('keydown', (event) => {
+    const hero = event.target.closest?.('.gal__hero');
+    if (hero && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      openModal('photos');
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (!zoom.hidden) {
+      if (event.key === 'Escape') { zoom.hidden = true; return; }
+      if (event.key === 'ArrowLeft') openZoom(current - 1);
+      if (event.key === 'ArrowRight') openZoom(current + 1);
+      return;
+    }
+    if (!modal.hidden && event.key === 'Escape') closeModal();
+  });
 }
 
 function priceBox(property) {
@@ -124,22 +334,6 @@ function map(property) {
     </section>`;
 }
 
-function videos(property) {
-  const embeds = (property.videos || []).map((v) => videoEmbed(v.source)).filter(Boolean);
-  if (!embeds.length) return '';
-  return `<section class="section">
-      <h2>${escapeHtml(t('detail.videos'))}</h2>
-      <div class="videos">${embeds
-        // `safeUrl` en el sink: hoy el unico que decide que entra aca es `videoEmbed()`, y nada
-        // obliga a que siga siendo asi. Un <iframe src> enmarca contenido arbitrario, que es lo
-        // que lo diferencia de un <img>.
-        .map((src) => `<iframe src="${escapeHtml(safeUrl(src))}" title="${escapeHtml(t('detail.videoTitle'))}" loading="lazy"
-             allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-             allowfullscreen></iframe>`)
-        .join('')}</div>
-    </section>`;
-}
-
 function render(property) {
   const badge = statusBadge(property);
   const tags = amenities(property);
@@ -161,7 +355,6 @@ function render(property) {
         <div class="prose">${multiline(property.descriptionFormatted || property.description || '')}</div>
         ${property.conditions ? `<h2>${escapeHtml(t('detail.conditions'))}</h2><div class="prose">${multiline(property.conditions)}</div>` : ''}
         ${tags.length ? `<h2>${escapeHtml(t('detail.amenities'))}</h2><ul class="chips">${tags.map((tag) => `<li>${escapeHtml(tag)}</li>`).join('')}</ul>` : ''}
-        ${videos(property)}
         ${map(property)}
         ${isDevelopment ? `<section class="section" id="units-section"><h2>${escapeHtml(t('detail.units'))}</h2><div class="grid" id="units"></div></section>` : ''}
       </div>
@@ -173,17 +366,7 @@ function render(property) {
 
   document.title = property.title || t('card.property');
 
-  document.querySelectorAll('.gallery__thumbs img').forEach((thumb) => {
-    thumb.addEventListener('click', () => {
-      // Viaje de ida y vuelta por el DOM: el valor se escapo al escribir el atributo y vuelve
-      // CRUDO por `dataset`. En un <img> no ejecuta, pero el patron `data-*` -> propiedad copiado
-      // a un <a> si lo haria, y este archivo es el ejemplo que alguien va a copiar.
-      document.getElementById('gallery-main').src = safeUrl(thumb.dataset.full);
-      document.querySelectorAll('.gallery__thumbs img').forEach((other) => other.classList.remove('is-active'));
-      thumb.classList.add('is-active');
-    });
-  });
-
+  wireGallery(property);
   wireEnquiry(property);
   if (isDevelopment) loadUnits(property);
 }
